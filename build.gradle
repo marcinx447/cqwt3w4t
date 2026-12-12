@@ -1,0 +1,74 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://maven.fabricmc.net/' }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        "healthindicators" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    implementation "org.lwjgl:lwjgl-nanovg:${project.lwjgl_version}"
+    include "org.lwjgl:lwjgl-nanovg:${project.lwjgl_version}"
+    runtimeOnly "org.lwjgl:lwjgl-nanovg:${project.lwjgl_version}:natives-windows"
+    runtimeOnly "org.lwjgl:lwjgl-nanovg:${project.lwjgl_version}:natives-linux"
+    runtimeOnly "org.lwjgl:lwjgl-nanovg:${project.lwjgl_version}:natives-macos"
+    runtimeOnly "org.lwjgl:lwjgl-nanovg:${project.lwjgl_version}:natives-macos-arm64"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = 21
+}
+
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+// Offline regression checks use the same client classes and dependencies as the mod.
+sourceSets.test.compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+
+tasks.register('regressionTest', JavaExec) {
+    dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'healthindicators.utils.ClientRegressionTest'
+}
+tasks.named('test') {
+    // Regression checks above are a standalone main, not JUnit test methods.
+    failOnNoDiscoveredTests = false
+}
+tasks.register('guiVisualTest', JavaExec) {
+    dependsOn tasks.named('testClasses'), tasks.named('clientClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'healthindicators.gui.GuiVisualTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+tasks.named('check') { dependsOn tasks.named('regressionTest'), tasks.named('guiVisualTest') }
